@@ -1,0 +1,3 @@
+project: youtube-lora-opt125m
+group: baseline-head-only
+# Obowiązkowe tagi: stage, rank, targets, seed

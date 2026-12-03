@@ -1,0 +1,8 @@
+# Preset baseline head-only (TODO: złożyć z configs/model, data, trainer)
+task: youtube-6-classes
+max_len: 128
+seed: 42
+batch_size: 32
+lr: 1.0e-3
+epochs: 3
+mode: head_only
