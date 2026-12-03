@@ -2,7 +2,7 @@
 
 Projekt zespołowy (Janek & Bruno) z przedmiotu **GSN 26Z**, temat 14. Samodzielnie implementujemy **LoRA** (Low-Rank Adaptation) i sprawdzamy, ile jakości da się zachować, ucząc ułamek parametrów modelu **OPT-125M** w zadaniu klasyfikacji filmów YouTube po tytule i opisie.
 
-Cel zajęć to **zrozumienie PEFT przez własną implementację**, nie użycie biblioteki. Ocena zależy głównie od tego, czy umiemy wyjaśnić ustnie, co robi nasz kod (patrz [sekcja 11](#11-obrona-i-ocena)).
+Cel zajęć to **zrozumienie PEFT przez własną implementację**, nie użycie biblioteki. Ocena zależy głównie od tego, czy umiemy wyjaśnić ustnie, co robi nasz kod (patrz [docs/PLAN.md](docs/PLAN.md)).
 
 ## Spis treści
 
