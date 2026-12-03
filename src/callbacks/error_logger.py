@@ -1,1 +1,1 @@
-"""Tabela błędnych predykcji do W&B - SZKIELET (B2.2)."""
+"""Table of misclassified predictions for W&B - SKELETON (B2.2)."""

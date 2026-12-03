@@ -1,9 +1,9 @@
-"""Profilowanie kosztu runu (VRAM, czas, samples/sec) - SZKIELET (właściciel: Bruno)."""
+"""Run cost profiling (VRAM, time, samples/sec) - SKELETON (owner: Bruno)."""
 from __future__ import annotations
 
 
 class CostTracker:
-    """TODO: czas treningu (s) i szczytowe VRAM (torch.cuda.max_memory_allocated; na CPU/MPS - brak/inna metoda)."""
+    """TODO: training time (s) and peak VRAM (torch.cuda.max_memory_allocated; on CPU/MPS: none or a different method)."""
 
     def __enter__(self):
         raise NotImplementedError

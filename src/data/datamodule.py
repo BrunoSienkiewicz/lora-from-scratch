@@ -1,7 +1,7 @@
 """YouTubeDataModule (B1.1).
 
-Kontrakt: batch to dict[str, Tensor]: input_ids [B, T] (long), attention_mask [B, T] (long),
-labels [B] (long), T = 128. Split z splits/splits.json (seed 42).
+Contract: a batch is a dict[str, Tensor]: input_ids [B, T] (long), attention_mask [B, T] (long),
+labels [B] (long), T = 128. Split is written to splits/splits.json (seed 42).
 """
 from __future__ import annotations
 
@@ -51,11 +51,11 @@ class YouTubeDataModule(L.LightningDataModule):
         return self._tokenizer
 
     def prepare_data(self):
-        """Pobranie z Kaggle to ticket 03. Tu tylko czytelny błąd, gdy brakuje plików."""
+        """Kaggle download is ticket 03. For now only a clear error when files are missing."""
         raw = Path(self.cfg.raw_dir)
         missing = [c for c in self.cfg.countries if not (raw / f"{c}videos.csv").exists()]
         if missing:
-            raise FileNotFoundError(f"Brak plików danych w {raw} dla krajów: {missing}.")
+            raise FileNotFoundError(f"Missing data files in {raw} for countries: {missing}.")
 
     def setup(self, stage: str | None = None):
         cfg = self.cfg
@@ -67,8 +67,8 @@ class YouTubeDataModule(L.LightningDataModule):
             idx = rng.permutation(idx)
             nv, nt = cfg.val_per_class, cfg.test_per_class
             if len(idx) < nv + nt:
-                raise ValueError(f"Klasa {CLASS_NAMES[label]} ma {len(idx)} unikalnych filmów, "
-                                 f"za mało na val+test ({nv + nt}).")
+                raise ValueError(f"Class {CLASS_NAMES[label]} has {len(idx)} unique videos, "
+                                 f"too few for val+test ({nv + nt}).")
             parts["val"] += idx[:nv].tolist()
             parts["test"] += idx[nv:nv + nt].tolist()
             parts["train"] += idx[nv + nt:].tolist()

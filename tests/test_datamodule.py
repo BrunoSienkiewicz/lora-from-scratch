@@ -1,6 +1,6 @@
-"""Testy YouTubeDataModule (B1.1, ticket 01). Jeden szew: publiczny interfejs modułu.
+"""YouTubeDataModule tests (B1.1, ticket 01). One seam: the module's public interface.
 
-Dane syntetyczne w katalogu tymczasowym, tokenizer podstawiony (bez sieci i bez Kaggle).
+Synthetic data in a temp dir, stub tokenizer (no network, no Kaggle).
 """
 import json
 import re
@@ -15,13 +15,13 @@ from data.datamodule import YouTubeDataModule
 CLASSES = ["Music", "Gaming", "Entertainment", "Science & Technology", "Sports", "News & Politics"]
 CAT_IDS = {"Music": 10, "Gaming": 20, "Entertainment": 24, "Science & Technology": 28,
            "Sports": 17, "News & Politics": 25}
-OTHER_CAT = 99  # np. "Pets & Animals": poza sześcioma klasami
+OTHER_CAT = 99  # e.g. "Pets & Animals": outside the six classes
 PER_CLASS = 20
 MAX_LEN = 128
 
 
 class StubTokenizer:
-    """Tokenizer słów: id przypisywane przy pierwszym użyciu. Naśladuje potrzebny fragment HF."""
+    """Word tokenizer: ids assigned on first use. Mimics the needed part of the HF API."""
 
     pad_token_id = 0
     bos_token_id = 1
@@ -56,15 +56,15 @@ def raw_dir(tmp_path):
             slug = re.sub(r"\W", "", cls)
             us.append((f"{slug}{i}", f"{cls} title number {i}", CAT_IDS[cls],
                        f"opis {i} see https://x.com/a?b=1 and <b>bold</b> end"))
-    # ten sam video_id w US i GB, ale inny tytuł: ma wygrać US
+    # same video_id in US and GB with different titles: US must win
     us.append(("dupid", "usversion unique", CAT_IDS["Music"], "opis"))
     gb.append(("dupid", "gbversion unique", CAT_IDS["Music"], "opis"))
-    # inny video_id, ten sam znormalizowany tytuł
+    # different video_id, same normalized title
     us.append(("tA", "Same, Title!", CAT_IDS["Sports"], "opis"))
     gb.append(("tB", "same title", CAT_IDS["Sports"], "opis"))
-    # poza sześcioma kategoriami
+    # outside the six categories
     us.append(("otherid", "other category video", OTHER_CAT, "opis"))
-    # brak opisu, długi opis, i długi opis z unikalnym tytułem
+    # missing description, and a long description with a unique title
     us.append(("nodesc", "no description here", CAT_IDS["News & Politics"], None))
     us.append(("longdesc", "keepme important title", CAT_IDS["Gaming"],
                " ".join(f"w{i}" for i in range(400))))
@@ -108,7 +108,7 @@ def test_batch_shapes_types_and_right_padding(tmp_path, raw_dir):
     assert b["input_ids"].shape == (B, MAX_LEN) and b["attention_mask"].shape == (B, MAX_LEN)
     assert b["input_ids"].dtype == b["attention_mask"].dtype == b["labels"].dtype == torch.long
     assert b["labels"].min() >= 0 and b["labels"].max() < 6
-    for m in b["attention_mask"]:  # padding wyłącznie z prawej: maska to 1...10...0
+    for m in b["attention_mask"]:  # padding only on the right: mask is 1...10...0
         n = int(m.sum())
         assert m[:n].all() and not m[n:].any()
     assert dm.num_classes == 6 and dm.class_names == CLASSES
@@ -119,7 +119,7 @@ def test_no_overlap_between_splits_by_id_and_title(tmp_path, raw_dir):
     s = json.loads((tmp_path / "splits.json").read_text())
     ids = [set(s[k]) for k in ("train", "val", "test")]
     assert not (ids[0] & ids[1] or ids[0] & ids[2] or ids[1] & ids[2])
-    assert ("tA" in set.union(*ids)) != ("tB" in set.union(*ids))  # ten sam tytuł: jeden film
+    assert ("tA" in set.union(*ids)) != ("tB" in set.union(*ids))  # same title: one video
     assert "dupid" in set.union(*ids)
 
 
@@ -155,16 +155,16 @@ def test_title_kept_and_url_html_removed(tmp_path, raw_dir):
     dm, tok = make_dm(tmp_path, raw_dir)
     texts = decoded_texts(dm, tok)
     assert all("http" not in t and "<b>" not in t and "</b>" not in t for t in texts)
-    assert any("bold" in t for t in texts)  # treść spoza tagu zostaje
+    assert any("bold" in t for t in texts)  # text outside the tag stays
     long = [t for t in texts if "keepme" in t]
     assert len(long) == 1
     assert long[0].startswith("[TITLE] keepme important title [DESC] w0 w1")
-    assert len(tok(long[0], add_special_tokens=False)["input_ids"]) < MAX_LEN  # BOS + obcięcie
+    assert len(tok(long[0], add_special_tokens=False)["input_ids"]) < MAX_LEN  # BOS + truncation
 
 
 def test_long_description_truncated_to_max_len_from_the_end(tmp_path, raw_dir):
     dm, tok = make_dm(tmp_path, raw_dir)
-    # film z długim opisem zajmuje całe okno, a jego ostatnie słowa opisu są obcięte
+    # the long-description video fills the window and its trailing description words are cut
     texts = [t for t in decoded_texts(dm, tok) if "keepme" in t]
     assert "w399" not in texts[0]
 

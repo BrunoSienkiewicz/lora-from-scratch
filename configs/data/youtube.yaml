@@ -1,6 +1,6 @@
 model_name: facebook/opt-125m
-raw_dir: data/raw          # poza ProtonDrive; data/ jest w .gitignore
-countries: [US, GB, CA]    # kolejność = priorytet przy deduplikacji
+raw_dir: data/raw          # outside ProtonDrive; /data/ is in .gitignore
+countries: [US, GB, CA]    # order = priority when deduplicating
 max_len: 128
 batch_size: 32
 num_workers: 2
