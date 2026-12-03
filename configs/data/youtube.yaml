@@ -1,0 +1,10 @@
+model_name: facebook/opt-125m
+raw_dir: data/raw          # outside ProtonDrive; /data/ is in .gitignore
+countries: [US, GB, CA]    # order = priority when deduplicating
+max_len: 128
+batch_size: 32
+num_workers: 2
+splits_path: splits/splits.json
+seed: 42
+val_per_class: 300
+test_per_class: 300
