@@ -130,7 +130,7 @@ Zależności oznaczają, co musi być gotowe przed startem zadania.
 
 ### Etap 0: inicjalizacja (27.11 – 29.11)
 
-- **E0.1 [wspólnie, do 29.11]:** repozytorium, `pyproject.toml` (nowe zależności: `lightning`, `hydra-core`, `wandb`, `torchmetrics`, `torchtest2`, `jaxtyping`, `fvcore`, `cleanlab`, `ruff`), migracja szkieletu do docelowej struktury, projekt W&B, kontrakty z sekcji 8 w tym README.
+- **E0.1 [wspólnie, do 29.11]:** repozytorium, `pyproject.toml` (nowe zależności: `lightning`, `hydra-core`, `wandb`, `torchmetrics`, `torchtest2`, `jaxtyping`, `fvcore`, `cleanlab`, `ruff`), migracja szkieletu do docelowej struktury, projekt W&B, kontrakty z sekcji 4 tego dokumentu.
 
 ### Etap 1: baseline (30.11 – 18.12, obrona P3: 21.12)
 
@@ -224,7 +224,7 @@ Projekt jest oceniany na 30 pkt. **Najważniejsze jest rozumienie własnego rozw
 
 ### Decyzje podjęte (można zmienić, ale wspólnie)
 
-- Zadanie i zbiór: kategoryzacja YouTube, 6 klas, 12 000 rekordów (sekcja 3).
+- Zadanie i zbiór: kategoryzacja YouTube, 6 klas, 12 000 rekordów (patrz README, sekcja Dane).
 - Baseline: head-only. Pełny fine-tuning jest jednym dodatkowym runem kontrolnym.
 - `peft` tylko w testach jako wyrocznia, nie w logice treningu.
 - Metryki: accuracy + macro-F1. Koszt: parametry, czas, VRAM, FLOPs.
