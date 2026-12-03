@@ -13,3 +13,4 @@ wandb/
 *.pt
 *.safetensors
 .DS_Store
+*.egg-info/
