@@ -6,6 +6,7 @@ labels [B] (long), T = 128. Split is written to splits/splits.json (seed 42).
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 from pathlib import Path
 
@@ -15,6 +16,49 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 from data.preprocessing import CLASS_NAMES, encode_text, load_videos
+
+
+KAGGLE_HELP = ("Kaggle token not found. Create one at kaggle.com (Settings > API) and save it as "
+               "~/.kaggle/access_token (or ~/.kaggle/kaggle.json), or set KAGGLE_API_TOKEN. "
+               "On Colab add it as a Colab Secret named KAGGLE_API_TOKEN.")
+
+
+def _colab_secret(name: str):
+    try:
+        from google.colab import userdata
+        return userdata.get(name)
+    except Exception:
+        return None
+
+
+def _ensure_kaggle_credentials() -> None:
+    """Make a Kaggle token available to the client or raise a RuntimeError saying what to fix.
+
+    Sources, in order: environment, ~/.kaggle files, Colab Secrets. The token is never written
+    anywhere (certainly not into the repo).
+    """
+    if os.environ.get("KAGGLE_API_TOKEN") or (
+            os.environ.get("KAGGLE_USERNAME") and os.environ.get("KAGGLE_KEY")):
+        return
+    home = Path.home() / ".kaggle"
+    if (home / "access_token").exists() or (home / "kaggle.json").exists():
+        return
+    token = _colab_secret("KAGGLE_API_TOKEN")
+    if token:
+        os.environ["KAGGLE_API_TOKEN"] = token
+        return
+    user, key = _colab_secret("KAGGLE_USERNAME"), _colab_secret("KAGGLE_KEY")
+    if user and key:
+        os.environ["KAGGLE_USERNAME"], os.environ["KAGGLE_KEY"] = user, key
+        return
+    raise RuntimeError(KAGGLE_HELP)
+
+
+def _kaggle_download(dataset: str, dest) -> None:
+    from kaggle.api.kaggle_api_extended import KaggleApi
+    api = KaggleApi()
+    api.authenticate()
+    api.dataset_download_files(dataset, path=str(dest), unzip=True, quiet=False)
 
 
 class _Encoded(Dataset):
@@ -41,10 +85,11 @@ class YouTubeDataModule(L.LightningDataModule):
     num_classes = len(CLASS_NAMES)
     class_names = CLASS_NAMES
 
-    def __init__(self, cfg, tokenizer=None):
+    def __init__(self, cfg, tokenizer=None, downloader=None):
         super().__init__()
         self.cfg = cfg
         self._tokenizer = tokenizer
+        self._download = downloader or _kaggle_download  # injectable: tests never hit the network
 
     @property
     def tokenizer(self):
@@ -53,12 +98,22 @@ class YouTubeDataModule(L.LightningDataModule):
             self._tokenizer = AutoTokenizer.from_pretrained(self.cfg.model_name)
         return self._tokenizer
 
-    def prepare_data(self):
-        """Kaggle download is ticket 03. For now only a clear error when files are missing."""
+    def _missing_files(self) -> list[str]:
         raw = Path(self.cfg.raw_dir)
-        missing = [c for c in self.cfg.countries if not (raw / f"{c}videos.csv").exists()]
-        if missing:
-            raise FileNotFoundError(f"Missing data files in {raw} for countries: {missing}.")
+        names = [n for c in self.cfg.countries for n in (f"{c}videos.csv", f"{c}_category_id.json")]
+        return [n for n in names if not (raw / n).exists()]
+
+    def prepare_data(self):
+        """Download the Kaggle dataset only when files are missing (needs a Kaggle token)."""
+        if not self._missing_files():
+            return
+        _ensure_kaggle_credentials()
+        Path(self.cfg.raw_dir).mkdir(parents=True, exist_ok=True)
+        self._download(self.cfg.get("kaggle_dataset", "datasnaek/youtube-new"), self.cfg.raw_dir)
+        still = self._missing_files()
+        if still:
+            raise FileNotFoundError(f"Download finished but files are missing in "
+                                    f"{self.cfg.raw_dir}: {still}.")
 
     def setup(self, stage: str | None = None):
         cfg = self.cfg
