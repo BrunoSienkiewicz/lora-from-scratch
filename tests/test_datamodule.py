@@ -18,6 +18,7 @@ CAT_IDS = {"Music": 10, "Gaming": 20, "Entertainment": 24, "Science & Technology
 OTHER_CAT = 99  # e.g. "Pets & Animals": outside the six classes
 PER_CLASS = 20
 MAX_LEN = 128
+TRAIN_PER_CLASS = 15  # Entertainment: surplus -> subsampled; Science & Technology: 14 -> +1
 
 
 class StubTokenizer:
@@ -68,6 +69,9 @@ def raw_dir(tmp_path):
     us.append(("nodesc", "no description here", CAT_IDS["News & Politics"], None))
     us.append(("longdesc", "keepme important title", CAT_IDS["Gaming"],
                " ".join(f"w{i}" for i in range(400))))
+    # surplus class: Entertainment has more natural videos than train_per_class allows
+    for i in range(6):
+        us.append((f"Entx{i}", f"entertainment surplus {i}", CAT_IDS["Entertainment"], "opis"))
     _write_country(raw, "US", us)
     _write_country(raw, "GB", gb)
     _write_country(raw, "CA", [])
@@ -78,7 +82,7 @@ def make_dm(tmp_path, raw_dir, seed=42, name="splits.json"):
     cfg = OmegaConf.create({
         "raw_dir": str(raw_dir), "countries": ["US", "GB", "CA"], "max_len": MAX_LEN,
         "batch_size": 8, "num_workers": 0, "seed": seed, "val_per_class": 3,
-        "test_per_class": 3, "splits_path": str(tmp_path / name),
+        "test_per_class": 3, "train_per_class": TRAIN_PER_CLASS, "splits_path": str(tmp_path / name),
     })
     tok = StubTokenizer()
     dm = YouTubeDataModule(cfg, tokenizer=tok)
@@ -188,3 +192,79 @@ def test_val_loader_is_not_shuffled(tmp_path, raw_dir):
     v1 = torch.cat([b["input_ids"] for b in dm.val_dataloader()])
     v2 = torch.cat([b["input_ids"] for b in dm.val_dataloader()])
     assert torch.equal(v1, v2)
+
+
+# ---- ticket 02: scheme A (supplementing in train only, splits.json) ----
+
+def _splits(tmp_path, name="splits.json"):
+    return json.loads((tmp_path / name).read_text())
+
+
+def test_train_has_exact_size_per_class_and_val_test_have_no_supplements(tmp_path, raw_dir):
+    dm, _ = make_dm(tmp_path, raw_dir)
+    labels = torch.cat([b["labels"] for b in dm.train_dataloader()])
+    assert torch.bincount(labels, minlength=6).tolist() == [TRAIN_PER_CLASS] * 6
+    s = _splits(tmp_path)
+    assert not set(s["supplements"]) & (set(s["val"]) | set(s["test"]))
+    assert not any(dm.datasets["val"].is_supplement) and not any(dm.datasets["test"].is_supplement)
+
+
+def test_supplements_marked_and_only_in_deficient_classes(tmp_path, raw_dir):
+    dm, _ = make_dm(tmp_path, raw_dir)
+    s = _splits(tmp_path)
+    sup = s["supplements"]
+    assert sum(sup.values()) == 1  # only Science & Technology (14 natural vs 15) is short
+    assert set(sup) <= set(s["train"])  # a supplement repeats a video already in train
+    assert all(v.startswith("ScienceTechnology") for v in sup)
+    ds = dm.datasets["train"]
+    assert sum(ds.is_supplement) == sum(sup.values())
+    assert len(ds) == 6 * TRAIN_PER_CLASS
+    assert s["counts"]["train"] == [TRAIN_PER_CLASS] * 6
+
+
+def test_surplus_class_subsampled_deterministically(tmp_path, raw_dir):
+    make_dm(tmp_path, raw_dir, name="a.json")
+    make_dm(tmp_path, raw_dir, name="b.json")
+    a, b = _splits(tmp_path, "a.json"), _splits(tmp_path, "b.json")
+    assert a["train"] == b["train"] and a["supplements"] == b["supplements"]
+    ent = [v for v in a["train"] if v.startswith("Ent")]
+    assert len(ent) == TRAIN_PER_CLASS  # 20 natural available, 15 kept
+    assert a["counts"]["unique"][2] == 26  # Entertainment before subsampling (after dedup)
+
+
+def test_different_seed_changes_supplements_or_train(tmp_path, raw_dir):
+    make_dm(tmp_path, raw_dir, seed=42, name="a.json")
+    make_dm(tmp_path, raw_dir, seed=7, name="c.json")
+    a, c = _splits(tmp_path, "a.json"), _splits(tmp_path, "c.json")
+    assert a["train"] != c["train"] or a["supplements"] != c["supplements"]
+
+
+def test_splits_json_records_seed_and_counts_before_and_after(tmp_path, raw_dir):
+    make_dm(tmp_path, raw_dir)
+    s = _splits(tmp_path)
+    assert s["seed"] == 42 and s["train_per_class"] == TRAIN_PER_CLASS
+    assert s["counts"]["val"] == s["counts"]["test"] == [3] * 6
+    assert s["counts"]["unique"] == [21, 21, 26, 20, 21, 21]
+
+
+def test_no_leak_still_holds_with_supplements(tmp_path, raw_dir):
+    dm, tok = make_dm(tmp_path, raw_dir)
+    s = _splits(tmp_path)
+    ids = [set(s[k]) for k in ("train", "val", "test")]
+    assert not (ids[0] & ids[1] or ids[0] & ids[2] or ids[1] & ids[2])
+    train_texts = {t for t in (tok.decode(r["input_ids"][r["attention_mask"].bool()].tolist())
+                               for r in (dm.datasets["train"][i] for i in range(len(dm.datasets["train"]))))}
+    val_texts = {tok.decode(r["input_ids"][r["attention_mask"].bool()].tolist())
+                 for r in (dm.datasets["val"][i] for i in range(len(dm.datasets["val"])))}
+    assert not train_texts & val_texts
+
+
+def test_too_few_natural_videos_in_train_pool_raises(tmp_path, raw_dir):
+    import data.datamodule as m
+    cfg = OmegaConf.create({
+        "raw_dir": str(raw_dir), "countries": ["US", "GB", "CA"], "max_len": MAX_LEN,
+        "batch_size": 8, "num_workers": 0, "seed": 42, "val_per_class": 20,
+        "test_per_class": 0, "train_per_class": 5, "splits_path": str(tmp_path / "x.json")})
+    dm = m.YouTubeDataModule(cfg, tokenizer=StubTokenizer())
+    with pytest.raises(ValueError):
+        dm.setup()  # classes with 20-21 videos: val takes 20, pool left is empty/1
