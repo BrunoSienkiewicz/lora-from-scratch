@@ -173,6 +173,21 @@ class YouTubeDataModule(L.LightningDataModule):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(out, indent=1, ensure_ascii=False))
 
+    def log_split_stats(self, run) -> None:
+        """Log class counts (after dedup, per split) and the supplemented share of train to W&B.
+
+        `run` is a wandb run (works offline too). Keys: data/count/<split>/<class>,
+        data/supplement_share.
+        """
+        counts = json.loads(Path(self.cfg.splits_path).read_text())["counts"]
+        stats = {f"data/count/{split}/{name}": n
+                 for split in ("unique", "train_natural", "train", "val", "test")
+                 for name, n in zip(CLASS_NAMES, counts[split])}
+        total = sum(counts["train"])
+        stats["data/supplement_share"] = (total - sum(counts["train_natural"])) / total
+        run.log(stats)
+        run.summary.update(stats)
+
     def _loader(self, name, shuffle):
         g = torch.Generator().manual_seed(int(self.cfg.seed))
         return DataLoader(self.datasets[name], batch_size=self.cfg.batch_size, shuffle=shuffle,
