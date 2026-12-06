@@ -9,3 +9,4 @@ seed: 42
 val_per_class: 300
 test_per_class: 300
 train_per_class: 2000  # surplus classes subsampled, deficit classes oversampled (train only)
+kaggle_dataset: datasnaek/youtube-new  # CC0; token: ~/.kaggle/access_token or Colab Secret
