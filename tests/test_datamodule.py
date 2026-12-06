@@ -318,3 +318,54 @@ def test_prepare_data_without_token_gives_actionable_error(tmp_path, no_kaggle_c
                            downloader=lambda *a: pytest.fail("must not download without a token"))
     with pytest.raises(RuntimeError, match=r"(?s)Kaggle.*(access_token|kaggle\.json|KAGGLE_API_TOKEN)"):
         dm.prepare_data()
+
+
+# ---- ticket 04: Hydra config and W&B counts ----
+
+def _compose(tmp_path, raw_dir, *overrides):
+    from hydra import compose, initialize_config_dir
+    from pathlib import Path
+    conf = str(Path(__file__).resolve().parents[1] / "configs")
+    with initialize_config_dir(config_dir=conf, version_base=None):
+        return compose("config", overrides=[
+            f"data.raw_dir={raw_dir}", f"data.splits_path={tmp_path / 'h.json'}",
+            "data.num_workers=0", "data.val_per_class=3", "data.test_per_class=3",
+            f"data.train_per_class={TRAIN_PER_CLASS}", *overrides])
+
+
+def _dm_from(cfg):
+    dm = YouTubeDataModule(cfg.data, tokenizer=StubTokenizer())
+    dm.prepare_data()
+    dm.setup()
+    return dm
+
+
+def test_cli_overrides_batch_size_and_max_len(tmp_path, raw_dir):
+    default = _compose(tmp_path, raw_dir)
+    assert default.data.batch_size == 32 and default.data.max_len == 128 and default.seed == 42
+    dm = _dm_from(_compose(tmp_path, raw_dir, "data.batch_size=4", "data.max_len=64"))
+    b = next(iter(dm.train_dataloader()))
+    assert b["input_ids"].shape == (4, 64) and b["attention_mask"].shape == (4, 64)
+
+
+def test_top_level_seed_drives_the_split(tmp_path, raw_dir):
+    cfg7 = _compose(tmp_path, raw_dir, "seed=7")
+    assert cfg7.data.seed == 7
+    _dm_from(_compose(tmp_path, raw_dir)); a = _splits(tmp_path, "h.json")
+    _dm_from(cfg7); c = _splits(tmp_path, "h.json")
+    assert a["seed"] == 42 and c["seed"] == 7 and a["val"] != c["val"]
+
+
+def test_wandb_offline_gets_class_counts_and_supplement_share(tmp_path, raw_dir, monkeypatch):
+    import wandb
+    monkeypatch.setenv("WANDB_MODE", "offline")
+    dm, _ = make_dm(tmp_path, raw_dir)
+    run = wandb.init(project="youtube-lora-opt125m", dir=str(tmp_path), mode="offline")
+    try:
+        dm.log_split_stats(run)
+        assert run.summary["data/count/train/Gaming"] == TRAIN_PER_CLASS
+        assert run.summary["data/count/unique/Entertainment"] == 26
+        assert run.summary["data/count/val/Music"] == 3
+        assert run.summary["data/supplement_share"] == pytest.approx(1 / (6 * TRAIN_PER_CLASS))
+    finally:
+        run.finish()
