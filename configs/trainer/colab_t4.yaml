@@ -1,0 +1,4 @@
+accelerator: gpu
+devices: 1
+precision: 16-mixed
+max_epochs: 3
