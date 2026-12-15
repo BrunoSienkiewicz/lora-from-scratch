@@ -8,6 +8,7 @@ __pycache__/
 .env
 /data/
 outputs/
+multirun/
 runs/
 wandb/
 *.pt

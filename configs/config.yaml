@@ -9,3 +9,5 @@ defaults:
 seed: 42
 data:
   seed: ${seed}  # one seed for the whole run; override with seed=7
+
+ckpt_path: null  # scripts/eval.py: checkpoint to evaluate (printed by train.py)
