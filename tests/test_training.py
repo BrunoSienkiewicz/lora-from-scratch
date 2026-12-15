@@ -217,3 +217,16 @@ def test_train_pipeline_logs_to_wandb_offline(tmp_path, synthetic_raw_dir, monke
     assert COST_KEYS <= set(summary)
     assert "data/supplement_share" in summary
     assert "test/f1" in summary
+
+
+def test_missing_kaggle_token_fails_before_wandb_run_is_created(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))  # no ~/.kaggle
+    for var in ("KAGGLE_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    empty = tmp_path / "raw"
+    empty.mkdir()
+    cfg = _cfg(tmp_path, empty, "logger.mode=offline")
+    out = tmp_path / "run"
+    with pytest.raises(RuntimeError, match="Kaggle token not found"):
+        train(cfg, output_dir=out, backbone=tiny_opt(), tokenizer=StubTokenizer())
+    assert not (out / "wandb").exists()

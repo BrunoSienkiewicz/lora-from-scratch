@@ -153,6 +153,8 @@ def train(
     L.seed_everything(int(cfg.seed), workers=True)
 
     dm = YouTubeDataModule(cfg.data, tokenizer=tokenizer)
+    # Data first: a missing Kaggle token must fail before a W&B run is created.
+    dm.prepare_data()
     lit = LitVideoClassifier(build_model(cfg, backbone=backbone), cfg)
     logger = _make_logger(cfg, output_dir, "train")
     profiler = CostProfilingCallback()
@@ -230,6 +232,7 @@ def evaluate(
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
     dm = YouTubeDataModule(cfg.data, tokenizer=tokenizer)
+    dm.prepare_data()
     lit = LitVideoClassifier(build_model(cfg, backbone=backbone), cfg)
     logger = _make_logger(cfg, output_dir, "eval")
     trainer_kwargs = _trainer_kwargs(cfg)
