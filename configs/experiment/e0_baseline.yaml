@@ -1,8 +1,29 @@
-# Preset baseline head-only (TODO: złożyć z configs/model, data, trainer)
-task: youtube-6-classes
-max_len: 128
+# @package _global_
+# Baseline head-only experiment preset (E0).
+defaults:
+  - override /data: youtube
+  - override /model: opt_head_only
+  - override /trainer: colab_t4
+  - override /logger: wandb
+
 seed: 42
-batch_size: 32
-lr: 1.0e-3
-epochs: 3
-mode: head_only
+
+data:
+  max_len: 128
+  batch_size: 32
+
+model:
+  lr: 1.0e-3
+  weight_decay: 0.0
+  warmup_ratio: 0.05
+
+trainer:
+  max_epochs: 3
+
+logger:
+  group: baseline-head-only
+  tags:
+    - stage:baseline
+    - rank:none
+    - targets:head_only
+    - seed:${seed}

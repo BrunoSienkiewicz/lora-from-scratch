@@ -1,8 +1,10 @@
 defaults:
   - data: youtube
+  - model: opt_head_only
   - trainer: colab_t4
   - logger: wandb
   - _self_
+  - optional experiment: null
 
 seed: 42
 data:
