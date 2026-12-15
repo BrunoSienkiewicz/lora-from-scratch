@@ -150,16 +150,19 @@ uv sync --extra dev
 uv run pytest
 ```
 
-Do treningu potrzebne są: `wandb login` i dane z Kaggle (`~/.kaggle/kaggle.json`). Klucze trzymaj w lokalnym `.env` (jest w `.gitignore`). Bez W&B użyj `WANDB_MODE=offline`.
+Do treningu potrzebne są: `wandb login` i dane z Kaggle (`~/.kaggle/kaggle.json`). Klucze trzymaj w lokalnym `.env` (jest w `.gitignore`). Bez W&B użyj `logger.mode=offline` (później `wandb sync`) albo `logger.mode=disabled`.
 
-Docelowe polecenia (implementacja w toku, patrz [docs/PLAN.md](docs/PLAN.md)):
+Polecenia (uruchamiaj z katalogu głównego repozytorium):
 
 ```bash
-uv run python scripts/train.py experiment=e0_baseline                  # baseline head-only
-uv run python scripts/train.py -m lora.rank=2,4,8,16                   # ablacja rangi
-uv run python scripts/train.py trainer=debug_cpu                       # szybki test na CPU
-uv run python scripts/eval.py                                          # ewaluacja i macierz pomyłek
+uv run python scripts/train.py experiment=e0_baseline                  # baseline head-only (T4)
+uv run python scripts/train.py -m experiment=e0_baseline_sweep         # strojenie LR × batch_size
+uv run python scripts/train.py -m experiment=e0_baseline_seeds         # 3 seedy kontrolne
+uv run python scripts/train.py trainer=debug_cpu logger.mode=disabled  # szybki test na CPU
+uv run python scripts/eval.py experiment=e0_baseline ckpt_path=<.ckpt> # ewaluacja i macierz pomyłek
 ```
+
+Każdy run zapisuje w `outputs/<data>/<czas>/` (przy `-m`: `multirun/...`) najlepszy checkpoint według `val/f1` (tylko trenowane wagi), `results.json` z metrykami i kosztem oraz `confusion_matrix.{json,png}`. Reprodukcja na Colabie: [notebooks/run_colab.ipynb](notebooks/run_colab.ipynb). Ablacje LoRA (`-m lora.rank=2,4,8,16`) ruszą po J2.1–J2.2.
 
 Zmierzone liczby (czas, VRAM) zbieramy wyłącznie na GPU T4. CPU służy tylko do debugowania.
 
