@@ -274,11 +274,6 @@ def test_end_to_end_datamodule_to_opt_classifier_loss_and_wandb_offline(
         run.finish()
 
 
-@pytest.mark.xfail(
-    raises=NotImplementedError,
-    reason="Waiting for Bruno's B1.3 LitVideoClassifier implementation",
-    strict=False,
-)
 def test_opt_classifier_with_lit_video_classifier_fast_dev_run(
     tmp_path: Path,
     synthetic_raw_dir: Path,
