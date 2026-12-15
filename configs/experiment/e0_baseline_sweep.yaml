@@ -1,0 +1,24 @@
+# @package _global_
+# Baseline LR and batch_size validation sweep on T4 (J1.4, step 1).
+# Usage: uv run python scripts/train.py -m experiment=e0_baseline_sweep
+defaults:
+  - e0_baseline
+
+seed: 42
+
+data:
+  seed: 42
+
+hydra:
+  sweeper:
+    params:
+      model.lr: 1e-4,3e-4,1e-3
+      data.batch_size: 16,32
+
+logger:
+  group: baseline-head-only
+  tags:
+    - stage:baseline-sweep
+    - rank:none
+    - targets:head_only
+    - seed:${seed}

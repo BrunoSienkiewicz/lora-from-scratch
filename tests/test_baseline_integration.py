@@ -87,9 +87,13 @@ def synthetic_raw_dir(tmp_path: Path) -> Path:
     return raw
 
 
-def _compose(*overrides: str):
+def _compose(*overrides: str, return_hydra_config: bool = False):
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
-        return compose("config", overrides=list(overrides))
+        return compose(
+            "config",
+            overrides=list(overrides),
+            return_hydra_config=return_hydra_config,
+        )
 
 
 def test_hydra_composes_e0_baseline_and_overrides():
@@ -124,6 +128,42 @@ def test_hydra_composes_e0_baseline_and_overrides():
     assert "seed:7" in overridden.logger.tags
     assert overridden.model.lr == pytest.approx(3e-4)
     assert overridden.trainer.accelerator == "cpu"
+
+
+def test_hydra_composes_e0_baseline_sweep_preset():
+    cfg = _compose("experiment=e0_baseline_sweep", return_hydra_config=True)
+    params = cfg.hydra.sweeper.params
+    assert params["model.lr"] == "1e-4,3e-4,1e-3"
+    assert params["data.batch_size"] == "16,32"
+    assert cfg.trainer.precision == "16-mixed"
+    assert cfg.trainer.accelerator == "gpu"
+    assert cfg.logger.group == "baseline-head-only"
+    assert "stage:baseline-sweep" in cfg.logger.tags
+
+    # Verify every grid point composes cleanly.
+    for lr in ("1e-4", "3e-4", "1e-3"):
+        for bs in ("16", "32"):
+            point = _compose(
+                "experiment=e0_baseline_sweep",
+                f"model.lr={lr}",
+                f"data.batch_size={bs}",
+            )
+            assert point.model.lr == pytest.approx(float(lr))
+            assert point.data.batch_size == int(bs)
+            assert point.data.seed == 42
+
+
+def test_hydra_composes_e0_baseline_seeds_preset_keeps_split_seed_fixed():
+    cfg = _compose("experiment=e0_baseline_seeds", return_hydra_config=True)
+    assert cfg.hydra.sweeper.params["seed"] == "42,43,44"
+    assert cfg.logger.group == "baseline-head-only"
+
+    for seed in (42, 43, 44):
+        run_cfg = _compose("experiment=e0_baseline_seeds", f"seed={seed}")
+        assert run_cfg.seed == seed
+        assert f"seed:{seed}" in run_cfg.logger.tags
+        # Split seed must stay pinned to 42 so all 3 runs share splits/splits.json.
+        assert run_cfg.data.seed == 42
 
 
 def test_end_to_end_datamodule_to_opt_classifier_loss_and_wandb_offline(
