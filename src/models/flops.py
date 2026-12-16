@@ -1,14 +1,9 @@
-"""FLOPs/MACs profiling via fvcore for OPTClassifier (J1.2 & J2.3).
-
-Usage:
-    uv run python -m models.flops
-"""
+"""FLOPs/MACs of OPTClassifier via fvcore (J1.2 & J2.3). Usage: uv run python -m models.flops"""
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any
 
 import torch
 from fvcore.nn import FlopCountAnalysis
@@ -21,82 +16,43 @@ from .lora_injector import get_param_stats
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _sdpa_flop_jit(inputs: list[Any], outputs: list[Any]) -> int:
-    """Count MACs for ``aten::scaled_dot_product_attention`` (Q @ K^T and attn @ V)."""
-    q_shape = get_shape(inputs[0])  # [..., L_q, D]
-    k_shape = get_shape(inputs[1])  # [..., L_k, D]
-    v_shape = get_shape(inputs[2])  # [..., L_k, D_v]
-    batch_heads = math.prod(q_shape[:-2])
-    l_q, d_k = q_shape[-2], q_shape[-1]
-    l_k, d_v = k_shape[-2], v_shape[-1]
-    return int(batch_heads * l_q * l_k * (d_k + d_v))
+def _sdpa_flop_jit(inputs, outputs) -> int:
+    """MACs of ``aten::scaled_dot_product_attention``: Q @ K^T and attn @ V."""
+    q, k, v = (get_shape(x) for x in inputs[:3])  # [..., L, D]
+    return int(math.prod(q[:-2]) * q[-2] * k[-2] * (q[-1] + v[-1]))
 
 
-def count_flops(
-    model: nn.Module,
-    batch_size: int = 1,
-    seq_len: int = 128,
-) -> dict[str, Any]:
-    """Measure forward-pass MACs and FLOPs for an ``OPTClassifier`` with ``fvcore``.
-
-    Note: ``fvcore`` reports MACs (multiply-accumulate ops) as ``total()``; standard
-    FLOPs are ``2 * MACs``.
-    """
+def count_flops(model: nn.Module, batch_size: int = 1, seq_len: int = 128) -> dict:
+    """Forward-pass MACs (fvcore's ``total()``) and FLOPs = 2 * MACs."""
     was_training = model.training
     model.eval()
     device = next(model.parameters()).device
-
-    # Use valid non-padding token IDs (OPT pad_token_id=1) and full attention_mask=1.
+    # Valid non-padding token ids (OPT pad_token_id=1) and a full attention mask.
     input_ids = torch.full((batch_size, seq_len), 2, dtype=torch.long, device=device)
-    attention_mask = torch.ones((batch_size, seq_len), dtype=torch.long, device=device)
-
-    analysis = FlopCountAnalysis(model, (input_ids, attention_mask))
+    analysis = FlopCountAnalysis(model, (input_ids, torch.ones_like(input_ids)))
     analysis.set_op_handle("aten::scaled_dot_product_attention", _sdpa_flop_jit)
     analysis.unsupported_ops_warnings(False)
     analysis.uncalled_modules_warnings(False)
-
     macs = int(analysis.total())
     by_op = {k: int(v) for k, v in analysis.by_operator().items()}
-
-    if was_training:
-        model.train()
-
-    return {
-        "batch_size": batch_size,
-        "seq_len": seq_len,
-        "macs": macs,
-        "flops": 2 * macs,
-        "gmacs": macs / 1e9,
-        "gflops": (2 * macs) / 1e9,
-        "by_operator": by_op,
-    }
+    model.train(was_training)
+    return {"batch_size": batch_size, "seq_len": seq_len, "macs": macs, "flops": 2 * macs,
+            "by_operator": by_op}
 
 
-def format_baseline_report(
-    model: OPTClassifier,
-    seq_len: int = 128,
-    batch_sizes: tuple[int, ...] = (1, 32),
-) -> str:
-    """Build a Markdown report with baseline parameter counts and fvcore FLOPs/MACs."""
+def format_baseline_report(model: OPTClassifier, seq_len: int = 128,
+                           batch_sizes: tuple[int, ...] = (1, 32)) -> str:
+    """Markdown report: baseline parameter counts and fvcore FLOPs/MACs."""
     stats = get_param_stats(model)
-    measurements = [count_flops(model, batch_size=b, seq_len=seq_len) for b in batch_sizes]
-
-    rows = [
-        "| Batch size | Seq len | MACs (fvcore) | GMACs | FLOPs (2x MACs) | GFLOPs |",
-        "|---:|---:|---:|---:|---:|---:|",
-    ]
-    for m in measurements:
-        rows.append(
-            f"| {m['batch_size']} | {m['seq_len']} | {m['macs']:,} | {m['gmacs']:.3f} "
-            f"| {m['flops']:,} | {m['gflops']:.3f} |"
-        )
-
+    runs = [count_flops(model, batch_size=b, seq_len=seq_len) for b in batch_sizes]
+    rows = ["| Batch size | Seq len | MACs (fvcore) | GMACs | FLOPs (2x MACs) | GFLOPs |",
+            "|---:|---:|---:|---:|---:|---:|"]
+    rows += [f"| {m['batch_size']} | {m['seq_len']} | {m['macs']:,} | {m['macs'] / 1e9:.3f} "
+             f"| {m['flops']:,} | {m['flops'] / 1e9:.3f} |" for m in runs]
+    m1 = runs[0]
     op_rows = ["| Operator | MACs (B=1) | Share |", "|---|---:|---:|"]
-    m1 = measurements[0]
-    for op, val in sorted(m1["by_operator"].items(), key=lambda kv: -kv[1]):
-        share = 100.0 * val / m1["macs"] if m1["macs"] else 0.0
-        op_rows.append(f"| `{op}` | {val:,} | {share:.2f}% |")
-
+    op_rows += [f"| `{op}` | {val:,} | {100.0 * val / m1['macs'] if m1['macs'] else 0.0:.2f}% |"
+                for op, val in sorted(m1["by_operator"].items(), key=lambda kv: -kv[1])]
     return (
         f"# Baseline FLOPs report (`{model.model_name}`, head-only, `max_len={seq_len}`)\n\n"
         "Generated by `uv run python -m models.flops` using `fvcore.nn.FlopCountAnalysis` "
@@ -107,11 +63,8 @@ def format_baseline_report(
         f"({stats['trainable_pct']:.4f}%)\n"
         f"- **Frozen backbone parameters:** "
         f"{stats['total_params'] - stats['trainable_params']:,}\n\n"
-        "## Forward-pass compute\n\n"
-        + "\n".join(rows)
-        + "\n\n## Breakdown by operator (B=1)\n\n"
-        + "\n".join(op_rows)
-        + "\n"
+        "## Forward-pass compute\n\n" + "\n".join(rows)
+        + "\n\n## Breakdown by operator (B=1)\n\n" + "\n".join(op_rows) + "\n"
     )
 
 
@@ -119,8 +72,7 @@ def main() -> None:
     model = OPTClassifier(model_name="facebook/opt-125m", num_labels=6)
     freeze_backbone(model)
     report = format_baseline_report(model, seq_len=128, batch_sizes=(1, 32))
-    out_path = ROOT / "docs" / "flops_report.md"
-    out_path.write_text(report, encoding="utf-8")
+    (ROOT / "docs" / "flops_report.md").write_text(report, encoding="utf-8")
     print(report)
 
 
