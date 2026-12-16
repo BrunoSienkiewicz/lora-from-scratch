@@ -6,19 +6,9 @@ defaults:
   - e0_baseline
 
 data:
-  # Keep the shared splits/splits.json (seed=42) fixed across all 3 training seeds
-  # so variance reflects training/init randomness on the exact same val/test split.
-  seed: 42
+  seed: 42  # one shared split, so variance reflects only training randomness
 
 hydra:
   sweeper:
     params:
       seed: 42,43,44
-
-logger:
-  group: baseline-head-only
-  tags:
-    - stage:baseline
-    - rank:none
-    - targets:head_only
-    - seed:${seed}

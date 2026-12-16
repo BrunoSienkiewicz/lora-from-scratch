@@ -4,8 +4,6 @@
 defaults:
   - e0_baseline
 
-seed: 42
-
 data:
   seed: 42
 
@@ -16,7 +14,6 @@ hydra:
       data.batch_size: 16,32
 
 logger:
-  group: baseline-head-only
   tags:
     - stage:baseline-sweep
     - rank:none
