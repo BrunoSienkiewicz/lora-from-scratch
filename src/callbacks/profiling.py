@@ -44,18 +44,24 @@ class CostTracker:
         if self.device is not None:
             torch.cuda.synchronize(self.device)
 
-    def __enter__(self):
+    def start(self) -> CostTracker:
         if self.device is not None:
             torch.cuda.reset_peak_memory_stats(self.device)
         self._sync()
         self._start = time.perf_counter()
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def stop(self) -> None:
         self._sync()
         self._time_s = time.perf_counter() - self._start
         if self.device is not None:
             self._peak_mb = torch.cuda.max_memory_allocated(self.device) / 2**20
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc: object) -> None:
+        self.stop()
 
     def result(self) -> dict[str, float]:
         if self._time_s is None:
@@ -87,7 +93,7 @@ class CostProfilingCallback(L.Callback):
 
     def on_fit_start(self, trainer: L.Trainer, pl_module: L.LightningModule) -> None:
         self.summary, self.epoch_times, self._samples = {}, [], 0
-        self._tracker = CostTracker(trainer.strategy.root_device).__enter__()
+        self._tracker = CostTracker(trainer.strategy.root_device).start()
 
     def on_train_epoch_start(self, trainer: L.Trainer, pl_module: L.LightningModule) -> None:
         self._val_time, self._epoch_samples = 0.0, 0
@@ -115,11 +121,11 @@ class CostProfilingCallback(L.Callback):
 
     def on_fit_end(self, trainer: L.Trainer, pl_module: L.LightningModule) -> None:
         assert self._tracker is not None
-        self._tracker.__exit__(None, None, None)
+        self._tracker.stop()
         res = self._tracker.result()
         train_time = sum(self.epoch_times)
         self.summary = {
-            **get_param_stats(pl_module),
+            **get_param_stats(getattr(pl_module, "model", pl_module)),
             "train_time_s": res["time_s"],
             "epoch_time_s": train_time / max(len(self.epoch_times), 1),
             "samples_per_sec": self._samples / max(train_time, 1e-9),

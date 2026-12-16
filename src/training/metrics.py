@@ -40,3 +40,32 @@ def confusion_matrix(preds: torch.Tensor, labels: torch.Tensor, num_classes: int
     """``[C, C]`` counts: rows are true labels, columns are predictions."""
     cm = MulticlassConfusionMatrix(num_classes=num_classes)
     return cm(preds, labels).long()
+
+
+def plot_confusion_matrix(cm: list[list[int]], class_names: list[str]):
+    """Render a ``[C, C]`` confusion matrix as a matplotlib Figure."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+    ax.imshow(cm, cmap="Blues")
+    ax.set_xticks(range(len(class_names)), class_names, rotation=40, ha="right")
+    ax.set_yticks(range(len(class_names)), class_names)
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("True")
+    peak = max(max(r) for r in cm) or 1
+    for i, row in enumerate(cm):
+        for j, v in enumerate(row):
+            ax.text(
+                j,
+                i,
+                str(v),
+                ha="center",
+                va="center",
+                color="white" if v > peak / 2 else "black",
+                fontsize=9,
+            )
+    fig.tight_layout()
+    return fig

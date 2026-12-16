@@ -36,7 +36,6 @@ def count_flops(
     model: nn.Module,
     batch_size: int = 1,
     seq_len: int = 128,
-    vocab_size: int | None = None,
 ) -> dict[str, Any]:
     """Measure forward-pass MACs and FLOPs for an ``OPTClassifier`` with ``fvcore``.
 
@@ -46,9 +45,6 @@ def count_flops(
     was_training = model.training
     model.eval()
     device = next(model.parameters()).device
-    if vocab_size is None:
-        vocab_size = getattr(getattr(model, "backbone", None), "config", None)
-        vocab_size = getattr(vocab_size, "vocab_size", 50272)
 
     # Use valid non-padding token IDs (OPT pad_token_id=1) and full attention_mask=1.
     input_ids = torch.full((batch_size, seq_len), 2, dtype=torch.long, device=device)

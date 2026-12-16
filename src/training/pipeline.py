@@ -28,7 +28,7 @@ from data.datamodule import YouTubeDataModule
 from data.preprocessing import CLASS_NAMES
 from models.backbone import build_model
 from training.lit_module import LitVideoClassifier
-from training.metrics import confusion_matrix
+from training.metrics import confusion_matrix, plot_confusion_matrix
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,7 +45,8 @@ def _resolve_paths(cfg: DictConfig) -> DictConfig:
 
 def run_name(cfg: DictConfig, job: str = "train") -> str:
     lr, bs = cfg.model.get("lr"), cfg.data.batch_size
-    name = f"{cfg.model.mode}-lr{lr:g}-bs{bs}-s{cfg.seed}"
+    lr_part = f"-lr{lr:g}" if lr is not None else ""
+    name = f"{cfg.model.mode}{lr_part}-bs{bs}-s{cfg.seed}"
     if cfg.get("lora") and cfg.model.mode == "lora":
         name += f"-r{cfg.lora.get('rank')}"
     return name if job == "train" else f"{job}-{name}"
@@ -88,7 +89,7 @@ def _write_confusion(
             ensure_ascii=False,
         )
     )
-    fig = _plot_confusion(cm)
+    fig = plot_confusion_matrix(cm, CLASS_NAMES)
     fig.savefig(output_dir / "confusion_matrix.png", dpi=150, bbox_inches="tight")
     if run is not None:
         import wandb
@@ -105,34 +106,6 @@ def _write_confusion(
 
     plt.close(fig)
     return cm
-
-
-def _plot_confusion(cm: list[list[int]]):
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    fig, ax = plt.subplots(figsize=(6.5, 5.5))
-    ax.imshow(cm, cmap="Blues")
-    ax.set_xticks(range(len(CLASS_NAMES)), CLASS_NAMES, rotation=40, ha="right")
-    ax.set_yticks(range(len(CLASS_NAMES)), CLASS_NAMES)
-    ax.set_xlabel("Predicted")
-    ax.set_ylabel("True")
-    peak = max(max(r) for r in cm) or 1
-    for i, row in enumerate(cm):
-        for j, v in enumerate(row):
-            ax.text(
-                j,
-                i,
-                str(v),
-                ha="center",
-                va="center",
-                color="white" if v > peak / 2 else "black",
-                fontsize=9,
-            )
-    fig.tight_layout()
-    return fig
 
 
 def _metrics(trainer: L.Trainer) -> dict[str, float]:

@@ -356,6 +356,13 @@ def test_top_level_seed_drives_the_split(tmp_path, raw_dir):
     assert a["seed"] == 42 and c["seed"] == 7 and a["val"] != c["val"]
 
 
+def test_setup_is_idempotent_across_stages(tmp_path, raw_dir):
+    dm, _ = make_dm(tmp_path, raw_dir)
+    first_datasets = dm.datasets
+    dm.setup("test")
+    assert dm.datasets is first_datasets
+
+
 def test_wandb_offline_gets_class_counts_and_supplement_share(tmp_path, raw_dir, monkeypatch):
     import wandb
     monkeypatch.setenv("WANDB_MODE", "offline")
