@@ -6,8 +6,6 @@ Use the same config overrides as the training run, plus the checkpoint it printe
 Writes confusion_matrix.{json,png} and test_predictions.pt (logits, labels) to Hydra's output dir.
 """
 
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path

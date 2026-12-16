@@ -9,7 +9,7 @@ from pathlib import Path
 from omegaconf import OmegaConf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from data.datamodule import YouTubeDataModule  # noqa: E402
+from data.datamodule import YouTubeDataModule
 
 ROOT = Path(__file__).resolve().parents[1]
 

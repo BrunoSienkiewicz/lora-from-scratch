@@ -3,6 +3,7 @@
 Contract: a batch is a dict[str, Tensor]: input_ids [B, T] (long), attention_mask [B, T] (long),
 labels [B] (long), T = 128. Split is written to splits/splits.json (seed 42).
 """
+
 from __future__ import annotations
 
 import json
@@ -17,7 +18,6 @@ from torch.utils.data import DataLoader, Dataset
 
 from data.preprocessing import CLASS_NAMES, encode_text, load_videos
 
-
 KAGGLE_HELP = ("Kaggle token not found. Create one at kaggle.com (Settings > API) and save it as "
                "~/.kaggle/access_token (or ~/.kaggle/kaggle.json), or set KAGGLE_API_TOKEN. "
                "On Colab add it as a Colab Secret named KAGGLE_API_TOKEN.")
@@ -27,16 +27,12 @@ def _colab_secret(name: str):
     try:
         from google.colab import userdata
         return userdata.get(name)
-    except Exception:
+    except Exception:  # noqa: BLE001 - outside Colab or secret not shared
         return None
 
 
 def _ensure_kaggle_credentials() -> None:
-    """Make a Kaggle token available to the client or raise a RuntimeError saying what to fix.
-
-    Sources, in order: environment, ~/.kaggle files, Colab Secrets. The token is never written
-    anywhere (certainly not into the repo).
-    """
+    """Find a Kaggle token (environment, ~/.kaggle, Colab Secrets); never write it anywhere."""
     if os.environ.get("KAGGLE_API_TOKEN") or (
             os.environ.get("KAGGLE_USERNAME") and os.environ.get("KAGGLE_KEY")):
         return

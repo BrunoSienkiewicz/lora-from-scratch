@@ -6,11 +6,8 @@ Examples (from the repo root):
     uv run python scripts/train.py -m experiment=e0_baseline_seeds     # 3 control seeds
     uv run python scripts/train.py trainer=debug_cpu logger.mode=disabled   # CPU smoke test
 
-Outputs (checkpoint, confusion matrix, results.json, W&B files) go to Hydra's output dir:
-outputs/<date>/<time>/ (multirun: multirun/<date>/<time>/<job>/).
+Outputs (checkpoint, results.json, confusion matrix, W&B) go to outputs/<date>/<time>/.
 """
-
-from __future__ import annotations
 
 import json
 import sys
