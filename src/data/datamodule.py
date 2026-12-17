@@ -6,6 +6,7 @@ labels [B] (long), T = 128. Split is written to splits/splits.json (seed 42).
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import lightning as L
@@ -17,8 +18,10 @@ from data.preprocessing import CLASS_NAMES, encode_text, load_videos
 
 
 class _Encoded(Dataset):
-    def __init__(self, ids: list[list[int]], labels: list[int], max_len: int, pad_id: int):
+    def __init__(self, ids: list[list[int]], labels: list[int], max_len: int, pad_id: int,
+                 is_supplement: list[bool] | None = None):
         self.ids, self.labels, self.max_len, self.pad_id = ids, labels, max_len, pad_id
+        self.is_supplement = is_supplement or [False] * len(labels)
 
     def __len__(self):
         return len(self.labels)
@@ -62,33 +65,54 @@ class YouTubeDataModule(L.LightningDataModule):
         df = load_videos(cfg.raw_dir, cfg.countries)
         rng = np.random.default_rng(cfg.seed)
         parts: dict[str, list[int]] = {"train": [], "val": [], "test": []}
+        supplements: Counter = Counter()  # df row -> number of extra copies in train
+        nv, nt, ntr = cfg.val_per_class, cfg.test_per_class, cfg.train_per_class
         for label in range(self.num_classes):
-            idx = df.index[df["label"] == label].to_numpy()
-            idx = rng.permutation(idx)
-            nv, nt = cfg.val_per_class, cfg.test_per_class
-            if len(idx) < nv + nt:
-                raise ValueError(f"Class {CLASS_NAMES[label]} has {len(idx)} unique videos, "
-                                 f"too few for val+test ({nv + nt}).")
+            idx = rng.permutation(df.index[df["label"] == label].to_numpy())
+            pool = idx[nv + nt:]
+            if len(idx) < nv + nt or len(pool) == 0:
+                raise ValueError(f"Class {CLASS_NAMES[label]} has {len(idx)} unique videos: "
+                                 f"too few for val+test ({nv + nt}) plus a non-empty train pool.")
             parts["val"] += idx[:nv].tolist()
             parts["test"] += idx[nv:nv + nt].tolist()
-            parts["train"] += idx[nv + nt:].tolist()
-        self._write_splits(df, parts)
+            kept = pool[:ntr]  # surplus classes: random subsample (the pool is permuted)
+            parts["train"] += kept.tolist()
+            if len(kept) < ntr:  # deficit: oversample with replacement, train only
+                supplements.update(rng.choice(kept, size=ntr - len(kept), replace=True).tolist())
+        self._write_splits(df, parts, supplements)
 
         tok, pad_id = self.tokenizer, self.tokenizer.pad_token_id
         self.datasets = {}
         for name, rows in parts.items():
-            sub = df.loc[sorted(rows)] if name != "train" else df.loc[rows]
+            rows = sorted(rows)
+            flags = [False] * len(rows)
+            if name == "train":
+                extra = sorted(supplements.elements())
+                rows, flags = rows + extra, flags + [True] * len(extra)
+            sub = df.loc[rows]
             ids = [encode_text(tok, t, d, cfg.max_len)
                    for t, d in zip(sub["title"], sub["description"])]
-            self.datasets[name] = _Encoded(ids, sub["label"].tolist(), cfg.max_len, pad_id)
+            self.datasets[name] = _Encoded(ids, sub["label"].tolist(), cfg.max_len, pad_id, flags)
 
-    def _write_splits(self, df, parts):
+    def _write_splits(self, df, parts, supplements):
+        def per_class(rows):
+            return np.bincount(df.loc[list(rows), "label"], minlength=self.num_classes).tolist()
+
+        train_with_sup = parts["train"] + list(supplements.elements())
         out = {
             "seed": int(self.cfg.seed),
+            "train_per_class": int(self.cfg.train_per_class),
             "classes": CLASS_NAMES,
-            "counts": {k: np.bincount(df.loc[v, "label"], minlength=self.num_classes).tolist()
-                       for k, v in parts.items()},
+            "counts": {
+                "unique": per_class(df.index),  # after dedup, before the split
+                "train": per_class(train_with_sup),  # includes supplements
+                "train_natural": per_class(parts["train"]),
+                "val": per_class(parts["val"]),
+                "test": per_class(parts["test"]),
+            },
             **{k: sorted(df.loc[v, "video_id"].tolist()) for k, v in parts.items()},
+            # video_id -> number of extra (oversampled) copies in train; never in val/test
+            "supplements": {df.at[i, "video_id"]: n for i, n in sorted(supplements.items())},
         }
         path = Path(self.cfg.splits_path)
         path.parent.mkdir(parents=True, exist_ok=True)
