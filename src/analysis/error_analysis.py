@@ -1,1 +1,1 @@
-"""Analiza błędów (cleanlab) - SZKIELET (B2.5)."""
+"""Error analysis (cleanlab) - SKELETON (B2.5)."""

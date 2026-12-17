@@ -21,6 +21,7 @@ dependencies = [
     "jaxtyping",
     "fvcore",
     "cleanlab",
+    "kaggle",
 ]
 
 [project.optional-dependencies]
