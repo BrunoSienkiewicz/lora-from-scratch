@@ -5,3 +5,5 @@ defaults:
   - _self_
 
 seed: 42
+data:
+  seed: ${seed}  # one seed for the whole run; override with seed=7
