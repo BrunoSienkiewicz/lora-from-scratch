@@ -1,0 +1,24 @@
+# @package _global_
+# Baseline 3-seed control runs on T4 (J1.4, step 2).
+# Usage: uv run python scripts/train.py -m experiment=e0_baseline_seeds
+# (override winning lr/batch_size if different from defaults, e.g. model.lr=3e-4)
+defaults:
+  - e0_baseline
+
+data:
+  # Keep the shared splits/splits.json (seed=42) fixed across all 3 training seeds
+  # so variance reflects training/init randomness on the exact same val/test split.
+  seed: 42
+
+hydra:
+  sweeper:
+    params:
+      seed: 42,43,44
+
+logger:
+  group: baseline-head-only
+  tags:
+    - stage:baseline
+    - rank:none
+    - targets:head_only
+    - seed:${seed}
