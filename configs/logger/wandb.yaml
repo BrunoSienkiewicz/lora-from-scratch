@@ -1,3 +1,4 @@
 project: youtube-lora-opt125m
 group: baseline-head-only
+mode: online  # online | offline (sync later: wandb sync) | disabled (no W&B at all)
 # Required tags: stage, rank, targets, seed

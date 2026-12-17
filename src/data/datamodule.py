@@ -116,8 +116,15 @@ class YouTubeDataModule(L.LightningDataModule):
                                     f"{self.cfg.raw_dir}: {still}.")
 
     def setup(self, stage: str | None = None):
+        if hasattr(self, "datasets"):
+            return
+        df = load_videos(self.cfg.raw_dir, self.cfg.countries)
+        parts, supplements = self._make_splits(df)
+        self._write_splits(df, parts, supplements)
+        self.datasets = self._build_datasets(df, parts, supplements)
+
+    def _make_splits(self, df) -> tuple[dict[str, list[int]], Counter]:
         cfg = self.cfg
-        df = load_videos(cfg.raw_dir, cfg.countries)
         rng = np.random.default_rng(cfg.seed)
         parts: dict[str, list[int]] = {"train": [], "val": [], "test": []}
         supplements: Counter = Counter()  # df row -> number of extra copies in train
@@ -134,10 +141,11 @@ class YouTubeDataModule(L.LightningDataModule):
             parts["train"] += kept.tolist()
             if len(kept) < ntr:  # deficit: oversample with replacement, train only
                 supplements.update(rng.choice(kept, size=ntr - len(kept), replace=True).tolist())
-        self._write_splits(df, parts, supplements)
+        return parts, supplements
 
+    def _build_datasets(self, df, parts: dict[str, list[int]], supplements: Counter) -> dict[str, _Encoded]:
         tok, pad_id = self.tokenizer, self.tokenizer.pad_token_id
-        self.datasets = {}
+        datasets = {}
         for name, rows in parts.items():
             rows = sorted(rows)
             flags = [False] * len(rows)
@@ -145,9 +153,10 @@ class YouTubeDataModule(L.LightningDataModule):
                 extra = sorted(supplements.elements())
                 rows, flags = rows + extra, flags + [True] * len(extra)
             sub = df.loc[rows]
-            ids = [encode_text(tok, t, d, cfg.max_len)
+            ids = [encode_text(tok, t, d, self.cfg.max_len)
                    for t, d in zip(sub["title"], sub["description"])]
-            self.datasets[name] = _Encoded(ids, sub["label"].tolist(), cfg.max_len, pad_id, flags)
+            datasets[name] = _Encoded(ids, sub["label"].tolist(), self.cfg.max_len, pad_id, flags)
+        return datasets
 
     def _write_splits(self, df, parts, supplements):
         def per_class(rows):

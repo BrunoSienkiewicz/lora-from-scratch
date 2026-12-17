@@ -25,7 +25,7 @@ Cel zajęć to **zrozumienie PEFT przez własną implementację**, nie użycie b
 |---|---|
 | **Zadanie** | Klasyfikacja filmu YouTube do jednej z 6 kategorii na podstawie tytułu i początku opisu |
 | **Kategorie** | Music, Gaming, Entertainment, Science & Technology, Sports, News & Politics |
-| **Dane** | Podzbiór *Trending YouTube Video Statistics*: 12 000 rekordów (8 000 train / 2 000 val / 2 000 test), po ok. 2 000 na kategorię |
+| **Dane** | Podzbiór *Trending YouTube Video Statistics* (US/GB/CA): 12 000 train (2 000/klasę, w tym 30,7 % oversamplingu w klasach z niedoborem) / 1 800 val / 1 800 test (po 300/klasę, wyłącznie unikalne filmy; patrz [docs/split_report.md](docs/split_report.md)) |
 | **Model** | `facebook/opt-125m` (decoder, causal) + liniowa głowica klasyfikacyjna |
 | **Baseline** | *head-only*: backbone zamrożony, uczymy tylko głowicę |
 | **Rozszerzenie** | Własny `LoRALinear` w `q_proj`/`v_proj` (oraz inne warstwy w ablacji) |
@@ -88,7 +88,7 @@ Do tego dochodzi głowica klasyfikacyjna (`768 · 6 + 6 = 4 614` parametrów), k
 - **Wejście modelu:** jeden ciąg tekstowy `[TITLE] <tytuł> [DESC] <początek opisu>`. Znaczniki to zwykły tekst, nie dodajemy ich do słownika tokenizera. Tytuł jest przed opisem, więc przy ucięciu do `max_length = 128` tokenów traci się koniec opisu, nie tytuł.
 - **Czyszczenie:** usuwamy adresy URL i surowe tagi HTML, normalizujemy białe znaki.
 - **Etykieta:** jedna z 6 kategorii, mapowanie `nazwa → id` zapisane raz i współdzielone przez wszystkie eksperymenty.
-- **Zrównoważenie i split:** po 2 000 przykładów na kategorię, podział 8 000 / 2 000 / 2 000 (stratyfikowany).
+- **Zrównoważenie i split:** podział stratyfikowany na 2 000 train / 300 val / 300 test na każdą z 6 kategorii (łącznie 12 000 / 1 800 / 1 800). Klasy z nadwyżką są podpróbkowane, a klasy z niedoborem (`Gaming`, `Science & Technology`, `Music`, `Sports`) uzupełniane przez oversampling wyłącznie w `train` (30,7 % zbioru treningowego); `val` i `test` zawierają wyłącznie unikalne filmy (szczegóły: [docs/split_report.md](docs/split_report.md)).
 - **Split deterministyczny:** `seed = 42`, zapisany w `splits/splits.json` (lista `video_id` na split) i wspólny dla baseline'u i wszystkich runów LoRA. Dzięki temu porównania są uczciwe.
 - **Brak wycieku:** zbiór *Trending* zawiera ten sam film wielokrotnie (kolejne dni w trendach, kilka krajów). Dlatego **deduplikujemy po `video_id` przed splitem**, a split robimy po `video_id`. Bez tego ten sam film trafiłby do train i test, a metryki byłyby zawyżone.
 - **Języki:** OPT jest modelem angielskim. Używamy plików krajów anglojęzycznych (US, GB, CA). Kategorie, w których zabraknie 2 000 unikalnych filmów, trzeba rozwiązać przed startem (patrz [docs/PLAN.md](docs/PLAN.md)).
@@ -150,16 +150,19 @@ uv sync --extra dev
 uv run pytest
 ```
 
-Do treningu potrzebne są: `wandb login` i dane z Kaggle (`~/.kaggle/kaggle.json`). Klucze trzymaj w lokalnym `.env` (jest w `.gitignore`). Bez W&B użyj `WANDB_MODE=offline`.
+Do treningu potrzebne są: `wandb login` i dane z Kaggle (`~/.kaggle/kaggle.json`). Klucze trzymaj w lokalnym `.env` (jest w `.gitignore`). Bez W&B użyj `logger.mode=offline` (później `wandb sync`) albo `logger.mode=disabled`.
 
-Docelowe polecenia (implementacja w toku, patrz [docs/PLAN.md](docs/PLAN.md)):
+Polecenia (uruchamiaj z katalogu głównego repozytorium):
 
 ```bash
-uv run python scripts/train.py experiment=e0_baseline                  # baseline head-only
-uv run python scripts/train.py -m lora.rank=2,4,8,16                   # ablacja rangi
-uv run python scripts/train.py trainer=debug_cpu                       # szybki test na CPU
-uv run python scripts/eval.py                                          # ewaluacja i macierz pomyłek
+uv run python scripts/train.py experiment=e0_baseline                  # baseline head-only (T4)
+uv run python scripts/train.py -m experiment=e0_baseline_sweep         # strojenie LR × batch_size
+uv run python scripts/train.py -m experiment=e0_baseline_seeds         # 3 seedy kontrolne
+uv run python scripts/train.py trainer=debug_cpu logger.mode=disabled  # szybki test na CPU
+uv run python scripts/eval.py experiment=e0_baseline ckpt_path=<.ckpt> # ewaluacja i macierz pomyłek
 ```
+
+Każdy run zapisuje w `outputs/<data>/<czas>/` (przy `-m`: `multirun/...`) najlepszy checkpoint według `val/f1` (tylko trenowane wagi), `results.json` z metrykami i kosztem oraz `confusion_matrix.{json,png}`. Reprodukcja na Colabie: [notebooks/run_colab.ipynb](notebooks/run_colab.ipynb). Ablacje LoRA (`-m lora.rank=2,4,8,16`) ruszą po J2.1–J2.2.
 
 Zmierzone liczby (czas, VRAM) zbieramy wyłącznie na GPU T4. CPU służy tylko do debugowania.
 
