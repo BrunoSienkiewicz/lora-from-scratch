@@ -1,4 +1,5 @@
 """Wstrzykiwanie i scalanie LoRA w modelu - SZKIELET (właściciel: Janek)."""
+
 from __future__ import annotations
 
 from torch import nn
@@ -28,5 +29,12 @@ def merge_lora(model: nn.Module) -> nn.Module:
 
 
 def get_param_stats(model: nn.Module) -> dict[str, int | float]:
-    """TODO: zwróć {'total_params': ..., 'trainable_params': ..., 'trainable_pct': ...}."""
-    raise NotImplementedError
+    """Return total parameters, trainable parameters, and trainable percentage."""
+    total_params = sum(p.numel() for p in model.parameters())
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    trainable_pct = (100.0 * trainable_params / total_params) if total_params > 0 else 0.0
+    return {
+        "total_params": total_params,
+        "trainable_params": trainable_params,
+        "trainable_pct": trainable_pct,
+    }
