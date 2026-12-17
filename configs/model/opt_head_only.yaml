@@ -1,4 +1,6 @@
-# TODO J1.3
 name: facebook/opt-125m
 mode: head_only
 num_classes: 6
+lr: 1.0e-3
+weight_decay: 0.0
+warmup_ratio: 0.05
