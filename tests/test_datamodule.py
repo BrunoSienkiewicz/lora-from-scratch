@@ -268,3 +268,53 @@ def test_too_few_natural_videos_in_train_pool_raises(tmp_path, raw_dir):
     dm = m.YouTubeDataModule(cfg, tokenizer=StubTokenizer())
     with pytest.raises(ValueError):
         dm.setup()  # classes with 20-21 videos: val takes 20, pool left is empty/1
+
+
+# ---- ticket 03: prepare_data downloads from Kaggle ----
+
+def _dl_cfg(tmp_path, raw):
+    return OmegaConf.create({
+        "raw_dir": str(raw), "countries": ["US", "GB", "CA"], "max_len": MAX_LEN,
+        "batch_size": 8, "num_workers": 0, "seed": 42, "val_per_class": 3, "test_per_class": 3,
+        "train_per_class": TRAIN_PER_CLASS, "splits_path": str(tmp_path / "s.json"),
+        "kaggle_dataset": "datasnaek/youtube-new"})
+
+
+@pytest.fixture
+def no_kaggle_creds(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for k in ("KAGGLE_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY"):
+        monkeypatch.delenv(k, raising=False)
+
+
+def test_prepare_data_skips_download_when_files_exist(tmp_path, raw_dir):
+    calls = []
+    dm = YouTubeDataModule(_dl_cfg(tmp_path, raw_dir), tokenizer=StubTokenizer(),
+                           downloader=lambda *a: calls.append(a))
+    dm.prepare_data()
+    assert calls == []
+
+
+def test_prepare_data_downloads_when_missing(tmp_path, raw_dir, monkeypatch):
+    monkeypatch.setenv("KAGGLE_API_TOKEN", "dummy")  # credentials present; value never used
+    target = tmp_path / "fresh"
+    calls = []
+
+    def fake(dataset, dest):
+        calls.append((dataset, str(dest)))
+        target.mkdir(parents=True, exist_ok=True)
+        for f in raw_dir.iterdir():
+            (target / f.name).write_bytes(f.read_bytes())
+
+    dm = YouTubeDataModule(_dl_cfg(tmp_path, target), tokenizer=StubTokenizer(), downloader=fake)
+    dm.prepare_data()
+    assert calls == [("datasnaek/youtube-new", str(target))]
+    dm.prepare_data()  # second run: files are there, no second download
+    assert len(calls) == 1
+
+
+def test_prepare_data_without_token_gives_actionable_error(tmp_path, no_kaggle_creds):
+    dm = YouTubeDataModule(_dl_cfg(tmp_path, tmp_path / "empty"), tokenizer=StubTokenizer(),
+                           downloader=lambda *a: pytest.fail("must not download without a token"))
+    with pytest.raises(RuntimeError, match=r"(?s)Kaggle.*(access_token|kaggle\.json|KAGGLE_API_TOKEN)"):
+        dm.prepare_data()
