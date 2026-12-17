@@ -1,0 +1,7 @@
+defaults:
+  - data: youtube
+  - trainer: colab_t4
+  - logger: wandb
+  - _self_
+
+seed: 42

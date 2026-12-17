@@ -1,0 +1,4 @@
+# TODO J1.3
+name: facebook/opt-125m
+mode: head_only
+num_classes: 6

@@ -1,0 +1,4 @@
+# TODO J2.2
+name: facebook/opt-125m
+mode: lora
+num_classes: 6

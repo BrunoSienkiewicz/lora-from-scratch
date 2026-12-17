@@ -8,7 +8,7 @@ h = W x + (alpha / r) * B A x
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 
 class LoRALinear(nn.Module):
@@ -35,29 +35,3 @@ class LoRALinear(nn.Module):
     def merged_weight(self) -> torch.Tensor:
         """TODO: zwróć W + scale * (B @ A) [d_out, d_in] (do scalania po treningu)."""
         raise NotImplementedError
-
-
-def apply_lora(
-    model: nn.Module,
-    target_modules: tuple[str, ...] = ("q_proj", "v_proj"),
-    rank: int = 4,
-    alpha: float = 8.0,
-    layer_indices: list[int] | None = None,
-) -> nn.Module:
-    """Podmienia wybrane nn.Linear w modelu na LoRALinear.
-
-    TODO: iteruj po model.model.decoder.layers (OPT), dla warstw z layer_indices
-          (None = wszystkie) podmień block.self_attn.<name> dla name w target_modules.
-    TODO: zamroź wszystkie pozostałe parametry modelu (głowicę klasyfikacyjną zostaw trenowalną).
-    """
-    raise NotImplementedError
-
-
-def merge_lora(model: nn.Module) -> nn.Module:
-    """TODO: zamień każdy LoRALinear z powrotem na nn.Linear z W' = W + scale*BA."""
-    raise NotImplementedError
-
-
-def count_parameters(model: nn.Module) -> dict[str, int | float]:
-    """TODO: zwróć {'trainable': ..., 'total': ..., 'trainable_pct': ...}."""
-    raise NotImplementedError

@@ -1,8 +1,9 @@
 """Testy poprawności LoRALinear. Zdefiniowane z góry (TDD) - będą czerwone do czasu implementacji."""
 import torch
-import torch.nn as nn
+from torch import nn
 
-from lora_project import LoRALinear, count_parameters
+from models.lora_injector import get_param_stats
+from models.lora_linear import LoRALinear
 
 
 def make(rank=4, alpha=8.0, d_in=16, d_out=12):
@@ -26,7 +27,7 @@ def test_only_A_and_B_trainable():
     _, lora = make(rank=4)
     names = {n for n, p in lora.named_parameters() if p.requires_grad}
     assert names == {"A", "B"}
-    assert count_parameters(lora)["trainable"] == 4 * (16 + 12)  # r * (d_in + d_out)
+    assert get_param_stats(lora)["trainable_params"] == 4 * (16 + 12)  # r * (d_in + d_out)
 
 
 def test_gradients_only_in_A_B():

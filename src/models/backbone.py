@@ -1,7 +1,7 @@
 """Budowa modelu: OPT-125M + głowica klasyfikacyjna - SZKIELET."""
 from __future__ import annotations
 
-import torch.nn as nn
+from torch import nn
 
 
 class OPTClassifier(nn.Module):
@@ -27,4 +27,13 @@ class OPTClassifier(nn.Module):
 
 def freeze_backbone(model: OPTClassifier) -> None:
     """TODO: baseline head-only - requires_grad=False dla backbone, trenowalna tylko głowica."""
+    raise NotImplementedError
+
+
+def build_model(cfg) -> nn.Module:
+    """Kontrakt: przyjmuje konfigurację Hydra, zwraca nn.Module z
+    forward(input_ids, attention_mask) -> logits [B, num_classes].
+
+    TODO: OPTClassifier + freeze_backbone (head_only) lub inject_lora (lora) wg cfg.
+    """
     raise NotImplementedError

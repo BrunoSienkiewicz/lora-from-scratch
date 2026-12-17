@@ -1,0 +1,5 @@
+accelerator: cpu
+devices: 1
+precision: 32
+max_epochs: 1
+fast_dev_run: true
